@@ -1,0 +1,46 @@
+name: Deploy site to GCP Cloud Run
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/deploy-site-gcp.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-loupe-site
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/1023135747991/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-deployer@israel-personal-prod.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push image
+        run: |
+          gcloud builds submit site \
+            --project=israel-personal-prod \
+            --region=southamerica-east1 \
+            --tag=southamerica-east1-docker.pkg.dev/israel-personal-prod/apps/loupe-site:${GITHUB_SHA::7} \
+            --quiet
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy loupe-site \
+            --project=israel-personal-prod \
+            --region=southamerica-east1 \
+            --image=southamerica-east1-docker.pkg.dev/israel-personal-prod/apps/loupe-site:${GITHUB_SHA::7} \
+            --quiet
